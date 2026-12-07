@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "489481012877",
+    "project_id": "ledgerflow-app-261203",
+    "storage_bucket": "ledgerflow-app-261203.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:489481012877:android:71c1b55a39b806165084c4",
+        "android_client_info": {
+          "package_name": "com.example.demo1"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCPN41G4eMCCo1p96bgr4b6Q4E_MHUNOXk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

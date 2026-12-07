@@ -1,0 +1,261 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Collection: users/{userId}
+// Document ID: Firebase Auth UID
+// Fields:
+//   - uid: string (required, immutable, must equal request.auth.uid)
+//   - email: string (required, '' for guest or valid email <= 254 chars)
+//   - displayName: string (required, 0..60 chars)
+//   - authProvider: string (required, in ['anonymous', 'password'])
+//   - isAnonymous: bool (required)
+//   - createdAt: timestamp (required, immutable)
+//   - lastLoginAt: timestamp (required)
+//   - updatedAt: timestamp (required)
+//
+// Collection: users/{userId}/transactions/{transactionId}
+// Document ID: transaction ID (must match data.id)
+// Fields:
+//   - id: string (required, immutable, 1..128 chars)
+//   - uid: string (required, immutable, must equal request.auth.uid)
+//   - title: string (required, 2..120 chars)
+//   - amount: number (required, > 0 and <= 100000000)
+//   - type: string (required, in ['expense', 'income'])
+//   - category: string (required, valid ExpenseCategory enum name)
+//   - date: timestamp (required)
+//   - paymentMethod: string (required, in ['card', 'upi', 'cash', 'wallet'])
+//   - note: string (required, 0..500 chars)
+//   - createdAt: timestamp (required, immutable)
+//   - updatedAt: timestamp (required)
+//
+// Collection: users/{userId}/budgets/{budgetId}
+// Document ID: budget ID (must match data.id)
+// Fields:
+//   - id: string (required, immutable, 1..128 chars)
+//   - uid: string (required, immutable, must equal request.auth.uid)
+//   - category: string (required, valid expense category name)
+//   - monthlyLimit: number (required, > 0 and <= 100000000)
+//   - alertThreshold: number (required, > 0 and <= 1)
+//   - createdAt: timestamp (required, immutable)
+//   - updatedAt: timestamp (required)
+//
+// Collection: users/{userId}/settings/{settingId}
+// Document ID: 'preferences'
+// Fields:
+//   - uid: string (required, immutable, must equal request.auth.uid)
+//   - themeMode: string (required, in ['system', 'light', 'dark'])
+//   - currencyCode: string (required, in ['USD', 'INR', 'EUR', 'GBP'])
+//   - monthlyBudgetGoal: number (required, > 0 and <= 100000000)
+//   - updatedAt: timestamp (required)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function userExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function validString(field, minLen, maxLen) {
+      return request.resource.data[field] is string &&
+             request.resource.data[field].size() >= minLen &&
+             request.resource.data[field].size() <= maxLen;
+    }
+
+    function isValidOptionalEmail(email) {
+      return email is string &&
+             email.size() <= 254 &&
+             (email == '' || email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$"));
+    }
+
+    function isPositiveBoundedNumber(field, maxVal) {
+      return request.resource.data[field] is number &&
+             request.resource.data[field] > 0 &&
+             request.resource.data[field] <= maxVal;
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUserProfile(userId) {
+      let allowed = [
+        'uid', 'email', 'displayName', 'authProvider',
+        'isAnonymous', 'createdAt', 'lastLoginAt', 'updatedAt'
+      ];
+      let validProviders = ['anonymous', 'password'];
+      let tokenIsAnon = request.auth.token.firebase.sign_in_provider == 'anonymous';
+      let expectedProvider = tokenIsAnon ? 'anonymous' : 'password';
+
+      return hasOnlyAllowedFields(allowed) &&
+             hasRequiredFields(allowed) &&
+             request.resource.data.uid == userId &&
+             request.resource.data.uid == request.auth.uid &&
+             request.resource.data.isAnonymous == tokenIsAnon &&
+             request.resource.data.authProvider in validProviders &&
+             request.resource.data.authProvider == expectedProvider &&
+             isValidOptionalEmail(request.resource.data.email) &&
+             (tokenIsAnon
+               ? request.resource.data.email == ''
+               : (request.auth.token.email != null &&
+                  request.resource.data.email.lower() == request.auth.token.email.lower())) &&
+             validString('displayName', 0, 60) &&
+             request.resource.data.createdAt is timestamp &&
+             request.resource.data.lastLoginAt is timestamp &&
+             request.resource.data.updatedAt is timestamp;
+    }
+
+    function isValidTransaction(userId, transactionId) {
+      let allowed = [
+        'id', 'uid', 'title', 'amount', 'type', 'category',
+        'date', 'paymentMethod', 'note', 'createdAt', 'updatedAt'
+      ];
+      let validTypes = ['expense', 'income'];
+      let validCategories = [
+        'food', 'transport', 'shopping', 'bills', 'entertainment',
+        'health', 'education', 'salary', 'freelance', 'investment', 'other'
+      ];
+      let validMethods = ['card', 'upi', 'cash', 'wallet'];
+
+      return hasOnlyAllowedFields(allowed) &&
+             hasRequiredFields(allowed) &&
+             validString('id', 1, 128) &&
+             request.resource.data.id == transactionId &&
+             request.resource.data.uid == userId &&
+             request.resource.data.uid == request.auth.uid &&
+             validString('title', 2, 120) &&
+             isPositiveBoundedNumber('amount', 100000000) &&
+             request.resource.data.type in validTypes &&
+             request.resource.data.category in validCategories &&
+             request.resource.data.date is timestamp &&
+             request.resource.data.paymentMethod in validMethods &&
+             validString('note', 0, 500) &&
+             request.resource.data.createdAt is timestamp &&
+             request.resource.data.updatedAt is timestamp;
+    }
+
+    function isValidBudget(userId, budgetId) {
+      let allowed = [
+        'id', 'uid', 'category', 'monthlyLimit',
+        'alertThreshold', 'createdAt', 'updatedAt'
+      ];
+      let validExpenseCategories = [
+        'food', 'transport', 'shopping', 'bills', 'entertainment',
+        'health', 'education', 'other'
+      ];
+
+      return hasOnlyAllowedFields(allowed) &&
+             hasRequiredFields(allowed) &&
+             validString('id', 1, 128) &&
+             request.resource.data.id == budgetId &&
+             request.resource.data.uid == userId &&
+             request.resource.data.uid == request.auth.uid &&
+             request.resource.data.category in validExpenseCategories &&
+             isPositiveBoundedNumber('monthlyLimit', 100000000) &&
+             isPositiveBoundedNumber('alertThreshold', 1) &&
+             request.resource.data.createdAt is timestamp &&
+             request.resource.data.updatedAt is timestamp;
+    }
+
+    function isValidSettings(userId) {
+      let allowed = ['uid', 'themeMode', 'currencyCode', 'monthlyBudgetGoal', 'updatedAt'];
+      let validThemes = ['system', 'light', 'dark'];
+      let validCurrencies = ['USD', 'INR', 'EUR', 'GBP'];
+
+      return hasOnlyAllowedFields(allowed) &&
+             hasRequiredFields(allowed) &&
+             request.resource.data.uid == userId &&
+             request.resource.data.uid == request.auth.uid &&
+             request.resource.data.themeMode in validThemes &&
+             request.resource.data.currencyCode in validCurrencies &&
+             isPositiveBoundedNumber('monthlyBudgetGoal', 100000000) &&
+             request.resource.data.updatedAt is timestamp;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidUserProfile(userId);
+      allow update: if isOwner(userId) &&
+                       isValidUserProfile(userId) &&
+                       (!('uid' in resource.data) ||
+                        request.resource.data.uid == resource.data.uid) &&
+                       (!('createdAt' in resource.data) ||
+                        request.resource.data.createdAt == resource.data.createdAt);
+      allow delete: if isOwner(userId);
+
+      match /transactions/{transactionId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         userExists(userId) &&
+                         isValidTransaction(userId, transactionId);
+        allow update: if isOwner(userId) &&
+                         userExists(userId) &&
+                         isValidTransaction(userId, transactionId) &&
+                         areImmutableFieldsUnchanged(['id', 'uid', 'createdAt']);
+        allow delete: if isOwner(userId);
+      }
+
+      match /budgets/{budgetId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         userExists(userId) &&
+                         isValidBudget(userId, budgetId);
+        allow update: if isOwner(userId) &&
+                         userExists(userId) &&
+                         isValidBudget(userId, budgetId) &&
+                         areImmutableFieldsUnchanged(['id', 'uid', 'createdAt']);
+        allow delete: if isOwner(userId);
+      }
+
+      match /settings/{settingId} {
+        allow read: if isOwner(userId) && settingId == 'preferences';
+        allow create: if isOwner(userId) &&
+                         settingId == 'preferences' &&
+                         existsAfter(/databases/$(database)/documents/users/$(userId)) &&
+                         isValidSettings(userId);
+        allow update: if isOwner(userId) &&
+                         settingId == 'preferences' &&
+                         isValidSettings(userId) &&
+                         areImmutableFieldsUnchanged(['uid']);
+        allow delete: if isOwner(userId) && settingId == 'preferences';
+      }
+    }
+  }
+}
