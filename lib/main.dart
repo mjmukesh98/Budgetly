@@ -12,15 +12,18 @@ import 'providers/budget_provider.dart';
 import 'providers/expense_provider.dart';
 import 'providers/navigation_provider.dart';
 import 'providers/network_provider.dart';
+import 'providers/recurring_bill_provider.dart';
 import 'providers/settings_provider.dart';
 import 'services/auth_service.dart';
 import 'services/finance_repository.dart';
 import 'services/firestore_finance_repository.dart';
 import 'services/network_service.dart';
+import 'services/notification_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp();
+  await NotificationService.instance.initialize();
 
   try {
     await FirebaseAppCheck.instance.activate(
@@ -39,6 +42,7 @@ Future<void> main() async {
     LedgerFlowApp(
       repository: repository,
       authService: authService,
+      notificationScheduler: NotificationService.instance,
       onProfileSync: (user, {displayName}) => repository.syncUserProfile(
         user,
         displayNameOverride: displayName,
@@ -54,6 +58,7 @@ class LedgerFlowApp extends StatelessWidget {
     super.key,
     required this.repository,
     this.authService,
+    this.notificationScheduler,
     this.onProfileSync,
     this.onAccountDelete,
     this.networkService,
@@ -65,6 +70,7 @@ class LedgerFlowApp extends StatelessWidget {
 
   final FinanceRepository repository;
   final AuthService? authService;
+  final BillNotificationScheduler? notificationScheduler;
   final AuthProfileSyncCallback? onProfileSync;
   final AuthAccountDeleteCallback? onAccountDelete;
   final NetworkService? networkService;
@@ -103,6 +109,21 @@ class LedgerFlowApp extends StatelessWidget {
         ),
         ChangeNotifierProvider(
           create: (_) => BudgetProvider(repository)..load(),
+        ),
+        ChangeNotifierProxyProvider<SettingsProvider, RecurringBillProvider>(
+          create: (_) => RecurringBillProvider(
+            repository,
+            notificationScheduler: notificationScheduler,
+          )..load(),
+          update: (_, settings, billProvider) {
+            final provider = billProvider ??
+                (RecurringBillProvider(
+                  repository,
+                  notificationScheduler: notificationScheduler,
+                )..load());
+            provider.updateCurrencyCode(settings.currencyCode);
+            return provider;
+          },
         ),
       ],
       child: Consumer<SettingsProvider>(

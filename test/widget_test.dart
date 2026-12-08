@@ -2,6 +2,7 @@ import 'package:demo1/core/navigation/app_routes.dart';
 import 'package:demo1/main.dart';
 import 'package:demo1/models/app_settings.dart';
 import 'package:demo1/models/budget_model.dart';
+import 'package:demo1/models/recurring_bill_model.dart';
 import 'package:demo1/models/transaction_model.dart';
 import 'package:demo1/services/finance_repository.dart';
 import 'package:demo1/services/local_finance_repository.dart';
@@ -469,6 +470,83 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets(
+      'Analytics shows Weekly/Monthly toggle, Comparison, Trends, and Statement sheet',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(411, 891);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final storage = await StorageService.create();
+    final repo = LocalFinanceRepository(storage);
+    addTearDown(repo.dispose);
+
+    await tester.pumpWidget(LedgerFlowApp(repository: repo));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Analytics').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Monthly Expense Comparison'), findsOneWidget);
+    expect(find.text('Expense Trends'), findsOneWidget);
+    expect(find.text('Weekly'), findsOneWidget);
+    expect(find.text('Monthly'), findsOneWidget);
+
+    final weeklyBtn = find.text('Weekly');
+    await tester.ensureVisible(weeklyBtn);
+    await tester.pumpAndSettle();
+    await tester.tap(weeklyBtn);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Weekly Breakdown'), findsOneWidget);
+
+    final statementBtn = find.text('Statement');
+    await tester.ensureVisible(statementBtn);
+    await tester.pumpAndSettle();
+    await tester.tap(statementBtn);
+    await tester.pumpAndSettle();
+    expect(find.text('Monthly Expense Statement'), findsOneWidget);
+    expect(find.text('Category-Wise Report'), findsWidgets);
+  });
+
+  testWidgets(
+      'Bills tab allows adding Monthly Rent preset, displays reminder, and marks paid',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(411, 891);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final storage = await StorageService.create();
+    final repo = LocalFinanceRepository(storage);
+    addTearDown(repo.dispose);
+
+    await tester.pumpWidget(LedgerFlowApp(repository: repo));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Bills'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Monthly Recurring Total'), findsOneWidget);
+
+    await tester.tap(find.text('+ Monthly Rent'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Amount'),
+      '1200',
+    );
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Monthly Rent'), findsOneWidget);
+    expect(find.textContaining('Payment Reminders'), findsOneWidget);
+
+    await tester.tap(find.text('Mark Paid').first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Bill marked as paid & expense recorded'), findsOneWidget);
+    expect(find.text('Test Alert'), findsOneWidget);
+  });
 }
 
 class _FailingBudgetRepo implements FinanceRepository {
@@ -478,6 +556,10 @@ class _FailingBudgetRepo implements FinanceRepository {
 
   @override
   Stream<List<BudgetModel>> watchBudgets() => Stream.value(const []);
+
+  @override
+  Stream<List<RecurringBillModel>> watchRecurringBills() =>
+      Stream.value(const []);
 
   @override
   Stream<AppSettings> watchSettings() => Stream.value(const AppSettings());
@@ -500,6 +582,12 @@ class _FailingBudgetRepo implements FinanceRepository {
   Future<void> removeBudget(String id) async {
     throw StateError('Permission denied');
   }
+
+  @override
+  Future<void> upsertRecurringBill(RecurringBillModel bill) async {}
+
+  @override
+  Future<void> removeRecurringBill(String id) async {}
 
   @override
   Future<void> saveSettings(AppSettings settings) async {}

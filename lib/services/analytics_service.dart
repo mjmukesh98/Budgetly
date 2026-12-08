@@ -1,6 +1,10 @@
+import 'dart:math' as math;
+
 import '../models/budget_model.dart';
 import '../models/expense_category.dart';
 import '../models/transaction_model.dart';
+
+enum TrendDirection { increasing, decreasing, stable }
 
 class CategoryBreakdown {
   const CategoryBreakdown({
@@ -28,6 +32,82 @@ class MonthlyCashflowPoint {
   final double expense;
 
   double get net => income - expense;
+}
+
+class WeeklyCashflowPoint {
+  const WeeklyCashflowPoint({
+    required this.weekNumber,
+    required this.label,
+    required this.rangeLabel,
+    required this.income,
+    required this.expense,
+  });
+
+  final int weekNumber;
+  final String label;
+  final String rangeLabel;
+  final double income;
+  final double expense;
+
+  double get net => income - expense;
+}
+
+class MonthlyExpenseComparison {
+  const MonthlyExpenseComparison({
+    required this.currentMonth,
+    required this.previousMonth,
+    required this.currentExpense,
+    required this.previousExpense,
+    required this.currentIncome,
+    required this.previousIncome,
+    required this.direction,
+    this.percentageChange,
+  });
+
+  final DateTime currentMonth;
+  final DateTime previousMonth;
+  final double currentExpense;
+  final double previousExpense;
+  final double currentIncome;
+  final double previousIncome;
+  final TrendDirection direction;
+  final double? percentageChange;
+
+  double get difference => currentExpense - previousExpense;
+}
+
+class CategoryTrend {
+  const CategoryTrend({
+    required this.category,
+    required this.currentAmount,
+    required this.previousAmount,
+    required this.direction,
+    this.percentageChange,
+  });
+
+  final ExpenseCategory category;
+  final double currentAmount;
+  final double previousAmount;
+  final TrendDirection direction;
+  final double? percentageChange;
+
+  double get difference => currentAmount - previousAmount;
+}
+
+class ExpenseTrendReport {
+  const ExpenseTrendReport({
+    required this.comparison,
+    required this.increasingCategories,
+    required this.decreasingCategories,
+    required this.averageMonthlyExpense,
+    this.highestSpendWeek,
+  });
+
+  final MonthlyExpenseComparison comparison;
+  final List<CategoryTrend> increasingCategories;
+  final List<CategoryTrend> decreasingCategories;
+  final double averageMonthlyExpense;
+  final WeeklyCashflowPoint? highestSpendWeek;
 }
 
 class MonthlySummary {
@@ -135,6 +215,192 @@ class AnalyticsService {
       );
     }
     return points;
+  }
+
+  List<WeeklyCashflowPoint> weeklyCashflowForMonth(
+    List<TransactionModel> transactions,
+    DateTime month,
+  ) {
+    final normalizedMonth = DateTime(month.year, month.month, 1);
+    final daysInMonth =
+        DateTime(normalizedMonth.year, normalizedMonth.month + 1, 0).day;
+    final weekCount = daysInMonth > 28 ? 5 : 4;
+
+    final incomes = List<double>.filled(weekCount, 0.0);
+    final expenses = List<double>.filled(weekCount, 0.0);
+
+    for (final tx in transactionsForMonth(transactions, normalizedMonth)) {
+      final weekIndex = ((tx.date.day - 1) ~/ 7).clamp(0, weekCount - 1);
+      if (tx.isIncome) {
+        incomes[weekIndex] += tx.amount;
+      } else {
+        expenses[weekIndex] += tx.amount;
+      }
+    }
+
+    return List<WeeklyCashflowPoint>.generate(weekCount, (index) {
+      final startDay = index * 7 + 1;
+      final endDay = math.min((index + 1) * 7, daysInMonth);
+      final rangeLabel =
+          startDay == endDay ? '$startDay' : '$startDay-$endDay';
+      return WeeklyCashflowPoint(
+        weekNumber: index + 1,
+        label: 'W${index + 1}',
+        rangeLabel: rangeLabel,
+        income: incomes[index],
+        expense: expenses[index],
+      );
+    });
+  }
+
+  MonthlyExpenseComparison compareWithPreviousMonth(
+    List<TransactionModel> transactions,
+    DateTime month,
+  ) {
+    final currentMonth = DateTime(month.year, month.month, 1);
+    final previousMonth = DateTime(month.year, month.month - 1, 1);
+    final currentSummary = summarizeMonth(transactions, currentMonth);
+    final previousSummary = summarizeMonth(transactions, previousMonth);
+
+    final double? pctChange;
+    if (previousSummary.totalExpense > 0) {
+      pctChange = (currentSummary.totalExpense - previousSummary.totalExpense) /
+          previousSummary.totalExpense;
+    } else if (currentSummary.totalExpense == 0) {
+      pctChange = 0.0;
+    } else {
+      pctChange = null;
+    }
+
+    final direction = _classifyTrend(
+      current: currentSummary.totalExpense,
+      previous: previousSummary.totalExpense,
+      pctChange: pctChange,
+    );
+
+    return MonthlyExpenseComparison(
+      currentMonth: currentMonth,
+      previousMonth: previousMonth,
+      currentExpense: currentSummary.totalExpense,
+      previousExpense: previousSummary.totalExpense,
+      currentIncome: currentSummary.totalIncome,
+      previousIncome: previousSummary.totalIncome,
+      direction: direction,
+      percentageChange: pctChange,
+    );
+  }
+
+  List<CategoryTrend> categoryTrendsForMonth(
+    List<TransactionModel> transactions,
+    DateTime month,
+  ) {
+    final currentMonth = DateTime(month.year, month.month, 1);
+    final previousMonth = DateTime(month.year, month.month - 1, 1);
+
+    final currentTotals = <ExpenseCategory, double>{};
+    for (final tx in transactionsForMonth(transactions, currentMonth)) {
+      if (tx.isExpense) {
+        currentTotals[tx.category] =
+            (currentTotals[tx.category] ?? 0.0) + tx.amount;
+      }
+    }
+
+    final previousTotals = <ExpenseCategory, double>{};
+    for (final tx in transactionsForMonth(transactions, previousMonth)) {
+      if (tx.isExpense) {
+        previousTotals[tx.category] =
+            (previousTotals[tx.category] ?? 0.0) + tx.amount;
+      }
+    }
+
+    final categories = <ExpenseCategory>{
+      ...currentTotals.keys,
+      ...previousTotals.keys,
+    };
+
+    final trends = categories.map((category) {
+      final current = currentTotals[category] ?? 0.0;
+      final previous = previousTotals[category] ?? 0.0;
+      final double? pctChange;
+      if (previous > 0) {
+        pctChange = (current - previous) / previous;
+      } else if (current == 0) {
+        pctChange = 0.0;
+      } else {
+        pctChange = null;
+      }
+
+      return CategoryTrend(
+        category: category,
+        currentAmount: current,
+        previousAmount: previous,
+        direction: _classifyTrend(
+          current: current,
+          previous: previous,
+          pctChange: pctChange,
+        ),
+        percentageChange: pctChange,
+      );
+    }).toList()
+      ..sort((a, b) => b.difference.abs().compareTo(a.difference.abs()));
+
+    return trends;
+  }
+
+  ExpenseTrendReport expenseTrendReport(
+    List<TransactionModel> transactions,
+    DateTime month,
+  ) {
+    final comparison = compareWithPreviousMonth(transactions, month);
+    final categoryTrends = categoryTrendsForMonth(transactions, month);
+
+    final increasing = categoryTrends
+        .where((t) => t.direction == TrendDirection.increasing)
+        .toList()
+      ..sort((a, b) => b.difference.compareTo(a.difference));
+
+    final decreasing = categoryTrends
+        .where((t) => t.direction == TrendDirection.decreasing)
+        .toList()
+      ..sort((a, b) => a.difference.compareTo(b.difference));
+
+    final weekly = weeklyCashflowForMonth(transactions, month);
+    WeeklyCashflowPoint? highestWeek;
+    for (final w in weekly) {
+      if (w.expense > 0 &&
+          (highestWeek == null || w.expense > highestWeek.expense)) {
+        highestWeek = w;
+      }
+    }
+
+    final sixMonths = cashflowTrend(transactions, month);
+    final activeMonths = sixMonths.where((p) => p.expense > 0).toList();
+    final avgMonthlyExpense = activeMonths.isEmpty
+        ? 0.0
+        : activeMonths.fold<double>(0.0, (s, p) => s + p.expense) /
+            activeMonths.length;
+
+    return ExpenseTrendReport(
+      comparison: comparison,
+      increasingCategories: increasing,
+      decreasingCategories: decreasing,
+      averageMonthlyExpense: avgMonthlyExpense,
+      highestSpendWeek: highestWeek,
+    );
+  }
+
+  static TrendDirection _classifyTrend({
+    required double current,
+    required double previous,
+    required double? pctChange,
+  }) {
+    final diff = current - previous;
+    if (diff.abs() < 0.01) return TrendDirection.stable;
+    if (previous <= 0 && current > 0) return TrendDirection.increasing;
+    if (pctChange != null && pctChange.abs() < 0.02) {
+      return TrendDirection.stable;
+    }
+    return diff > 0 ? TrendDirection.increasing : TrendDirection.decreasing;
   }
 
   List<BudgetProgress> evaluateBudgets(

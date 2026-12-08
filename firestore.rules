@@ -190,6 +190,49 @@ service cloud.firestore {
              request.resource.data.updatedAt is timestamp;
     }
 
+    function isValidRecurringBill(userId, billId) {
+      let allowed = [
+        'id', 'uid', 'title', 'amount', 'kind', 'category', 'paymentMethod',
+        'cycle', 'nextDueDate', 'reminderDaysBefore', 'autoTrack',
+        'remindersEnabled', 'isActive', 'lastPaidDate', 'note',
+        'createdAt', 'updatedAt'
+      ];
+      let validKinds = [
+        'rent', 'electricity', 'internet', 'subscription', 'recurringExpense'
+      ];
+      let validExpenseCategories = [
+        'food', 'transport', 'shopping', 'bills', 'entertainment',
+        'health', 'education', 'other'
+      ];
+      let validMethods = ['card', 'upi', 'cash', 'wallet'];
+      let validCycles = ['weekly', 'monthly', 'quarterly', 'yearly'];
+
+      return hasOnlyAllowedFields(allowed) &&
+             hasRequiredFields(allowed) &&
+             validString('id', 1, 128) &&
+             request.resource.data.id == billId &&
+             request.resource.data.uid == userId &&
+             request.resource.data.uid == request.auth.uid &&
+             validString('title', 2, 120) &&
+             isPositiveBoundedNumber('amount', 100000000) &&
+             request.resource.data.kind in validKinds &&
+             request.resource.data.category in validExpenseCategories &&
+             request.resource.data.paymentMethod in validMethods &&
+             request.resource.data.cycle in validCycles &&
+             request.resource.data.nextDueDate is timestamp &&
+             request.resource.data.reminderDaysBefore is int &&
+             request.resource.data.reminderDaysBefore >= 0 &&
+             request.resource.data.reminderDaysBefore <= 30 &&
+             request.resource.data.autoTrack is bool &&
+             request.resource.data.remindersEnabled is bool &&
+             request.resource.data.isActive is bool &&
+             (request.resource.data.lastPaidDate == null ||
+              request.resource.data.lastPaidDate is timestamp) &&
+             validString('note', 0, 500) &&
+             request.resource.data.createdAt is timestamp &&
+             request.resource.data.updatedAt is timestamp;
+    }
+
     function isValidSettings(userId) {
       let allowed = ['uid', 'themeMode', 'currencyCode', 'monthlyBudgetGoal', 'updatedAt'];
       let validThemes = ['system', 'light', 'dark'];
@@ -240,6 +283,18 @@ service cloud.firestore {
         allow update: if isOwner(userId) &&
                          userExists(userId) &&
                          isValidBudget(userId, budgetId) &&
+                         areImmutableFieldsUnchanged(['id', 'uid', 'createdAt']);
+        allow delete: if isOwner(userId);
+      }
+
+      match /recurring_bills/{billId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         userExists(userId) &&
+                         isValidRecurringBill(userId, billId);
+        allow update: if isOwner(userId) &&
+                         userExists(userId) &&
+                         isValidRecurringBill(userId, billId) &&
                          areImmutableFieldsUnchanged(['id', 'uid', 'createdAt']);
         allow delete: if isOwner(userId);
       }

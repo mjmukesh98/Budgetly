@@ -12,6 +12,7 @@ import '../providers/auth_provider.dart';
 import '../providers/budget_provider.dart';
 import '../providers/expense_provider.dart';
 import '../providers/navigation_provider.dart';
+import '../providers/recurring_bill_provider.dart';
 import '../providers/settings_provider.dart';
 import '../widgets/balance_hero_card.dart';
 import '../widgets/budget_progress_card.dart';
@@ -30,8 +31,10 @@ class HomeDashboardScreen extends StatelessWidget {
     final authProvider = context.watch<AuthProvider>();
     final expenseProvider = context.watch<ExpenseProvider>();
     final budgetProvider = context.watch<BudgetProvider>();
+    final billProvider = context.watch<RecurringBillProvider>();
     final settingsProvider = context.watch<SettingsProvider>();
     final navProvider = context.read<NavigationProvider>();
+    final dueReminders = billProvider.dueReminders();
 
     final currencyCode = settingsProvider.currencyCode;
     final summary = expenseProvider.currentMonthSummary;
@@ -156,7 +159,7 @@ class HomeDashboardScreen extends StatelessWidget {
                   ),
                 ),
                 TextButton(
-                  onPressed: () => navProvider.setIndex(3),
+                  onPressed: () => navProvider.setIndex(4),
                   child: const Text(AppStrings.titleAnalytics),
                 ),
               ],
@@ -345,6 +348,53 @@ class HomeDashboardScreen extends StatelessWidget {
             if (syncBanner != null) ...[
               const SizedBox(height: 12),
               syncBanner,
+            ],
+            if (dueReminders.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Card(
+                color: fColors.warningContainer.withValues(alpha: 0.7),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.notifications_active_rounded,
+                        color: fColors.warning,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${AppStrings.upcomingRemindersTitle} (${dueReminders.length})',
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            Text(
+                              'Next: ${dueReminders.first.title} · ${AppFormatters.currency(dueReminders.first.amount, currencyCode: currencyCode)}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton.tonal(
+                        onPressed: () => navProvider.setIndex(3),
+                        child: const Text(AppStrings.manage),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ],
             const SizedBox(height: 16),
             if (isWide)

@@ -3,17 +3,21 @@ import 'package:provider/provider.dart';
 
 import '../core/constants/app_strings.dart';
 import '../core/navigation/app_routes.dart';
+import '../core/utils/app_feedback.dart';
 import '../core/utils/responsive.dart';
 import '../core/utils/workspace_refresh.dart';
 import '../providers/auth_provider.dart';
 import '../providers/expense_provider.dart';
 import '../providers/navigation_provider.dart';
 import '../providers/network_provider.dart';
+import '../providers/recurring_bill_provider.dart';
 import '../screens/analytics_screen.dart';
 import '../screens/auth_screen.dart';
 import '../screens/budgets_screen.dart';
 import '../screens/home_dashboard_screen.dart';
+import '../screens/recurring_bills_screen.dart';
 import '../screens/transactions_screen.dart';
+import '../services/notification_service.dart';
 import 'brand_logo.dart';
 import 'empty_state_view.dart';
 import 'no_internet_dialog.dart';
@@ -25,6 +29,7 @@ class ResponsiveShell extends StatelessWidget {
     AppStrings.appName,
     AppStrings.titleTransactions,
     AppStrings.titleBudgets,
+    AppStrings.titleBills,
     AppStrings.titleAnalytics,
   ];
 
@@ -45,6 +50,11 @@ class ResponsiveShell extends StatelessWidget {
       label: AppStrings.navBudgets,
     ),
     NavigationDestination(
+      icon: Icon(Icons.event_repeat_outlined),
+      selectedIcon: Icon(Icons.event_repeat_rounded),
+      label: AppStrings.navBills,
+    ),
+    NavigationDestination(
       icon: Icon(Icons.insights_outlined),
       selectedIcon: Icon(Icons.insights_rounded),
       label: AppStrings.navAnalytics,
@@ -55,6 +65,7 @@ class ResponsiveShell extends StatelessWidget {
   Widget build(BuildContext context) {
     final navProvider = context.watch<NavigationProvider>();
     final expenseProvider = context.watch<ExpenseProvider>();
+    final billProvider = context.watch<RecurringBillProvider>();
     final authProvider = context.watch<AuthProvider>();
     final networkProvider = context.watch<NetworkProvider>();
     final isLoading = expenseProvider.isLoading;
@@ -63,6 +74,10 @@ class ResponsiveShell extends StatelessWidget {
     final screenClass = Responsive.of(context);
     final useRail = screenClass != ScreenSizeClass.compact;
     final extendedRail = screenClass == ScreenSizeClass.expanded;
+
+    NotificationService.instance.setOnBillNotificationTap(
+      () => navProvider.setIndex(3),
+    );
 
     if (networkProvider.shouldAutoPromptOffline) {
       networkProvider.markOfflinePromptHandled();
@@ -77,10 +92,33 @@ class ResponsiveShell extends StatelessWidget {
       });
     }
 
+    final hasDueAutoBills = !billProvider.isLoading &&
+        billProvider.bills.any((b) => b.autoTrack && b.isDueNow());
+    if (hasDueAutoBills &&
+        (!networkProvider.monitoringEnabled || networkProvider.isOnline)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (!context.mounted) return;
+        try {
+          final recorded = await billProvider.processDueAutoBills(
+            recordTransaction: expenseProvider.addTransaction,
+          );
+          if (recorded.isNotEmpty && context.mounted) {
+            AppFeedback.showSuccess(
+              context,
+              'Auto-tracked ${recorded.length} recurring expense${recorded.length == 1 ? '' : 's'}',
+            );
+          }
+        } catch (e) {
+          debugPrint('Auto-track recurring bills skipped: $e');
+        }
+      });
+    }
+
     const pages = <Widget>[
       HomeDashboardScreen(),
       TransactionsScreen(),
       BudgetsScreen(),
+      RecurringBillsScreen(),
       AnalyticsScreen(),
     ];
 

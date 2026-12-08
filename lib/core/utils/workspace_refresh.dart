@@ -4,14 +4,16 @@ import 'package:provider/provider.dart';
 import '../../providers/budget_provider.dart';
 import '../../providers/expense_provider.dart';
 import '../../providers/network_provider.dart';
+import '../../providers/recurring_bill_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../widgets/no_internet_dialog.dart';
 
-/// Reloads transactions, budgets, and settings streams for pull-to-refresh.
+/// Reloads transactions, budgets, recurring bills, and settings streams.
 Future<void> refreshWorkspace(BuildContext context) async {
   final network = context.read<NetworkProvider>();
   final expenseProvider = context.read<ExpenseProvider>();
   final budgetProvider = context.read<BudgetProvider>();
+  final billProvider = context.read<RecurringBillProvider>();
   final settingsProvider = context.read<SettingsProvider>();
 
   if (network.monitoringEnabled) {
@@ -30,6 +32,7 @@ Future<void> refreshWorkspace(BuildContext context) async {
   await Future.wait([
     expenseProvider.refresh(),
     budgetProvider.refresh(),
+    billProvider.refresh(),
     settingsProvider.refresh(),
   ]);
 }

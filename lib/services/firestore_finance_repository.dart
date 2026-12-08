@@ -8,6 +8,7 @@ import '../core/constants/app_strings.dart';
 import '../models/app_settings.dart';
 import '../models/budget_model.dart';
 import '../models/expense_category.dart';
+import '../models/recurring_bill_model.dart';
 import '../models/transaction_model.dart';
 import 'finance_repository.dart';
 
@@ -37,6 +38,9 @@ class FirestoreFinanceRepository implements FinanceRepository {
 
   CollectionReference<Map<String, dynamic>> _budgetCol(String uid) =>
       _userDoc(uid).collection(FirestoreKeys.budgetsSubcollection);
+
+  CollectionReference<Map<String, dynamic>> _billCol(String uid) =>
+      _userDoc(uid).collection(FirestoreKeys.recurringBillsSubcollection);
 
   DocumentReference<Map<String, dynamic>> _settingsDoc(String uid) =>
       _userDoc(uid)
@@ -293,6 +297,18 @@ class FirestoreFinanceRepository implements FinanceRepository {
   }
 
   @override
+  Stream<List<RecurringBillModel>> watchRecurringBills() {
+    return _authUidChanges().asyncExpand((user) {
+      if (user == null) return Stream.value(const []);
+      unawaited(_initializeWorkspaceSafely(user.uid));
+      return _billCol(user.uid)
+          .orderBy(FirestoreKeys.nextDueDate)
+          .snapshots()
+          .map((snap) => snap.docs.map(_billFromDoc).toList());
+    });
+  }
+
+  @override
   Stream<AppSettings> watchSettings() {
     return _authUidChanges().asyncExpand((user) {
       if (user == null) return Stream.value(const AppSettings());
@@ -368,6 +384,31 @@ class FirestoreFinanceRepository implements FinanceRepository {
   }
 
   @override
+  Future<void> upsertRecurringBill(RecurringBillModel bill) async {
+    final uid = _uid;
+    await initializeUserWorkspaceIfNeeded(uid);
+
+    final docRef = _billCol(uid).doc(bill.id);
+    final existing = await docRef.get();
+    final payload = _billToMap(uid, bill);
+
+    if (existing.exists) {
+      payload.remove(FirestoreKeys.id);
+      payload.remove(FirestoreKeys.uid);
+      payload.remove(FirestoreKeys.createdAt);
+      await docRef.update(payload);
+    } else {
+      await docRef.set(payload);
+    }
+  }
+
+  @override
+  Future<void> removeRecurringBill(String id) async {
+    final uid = _uid;
+    await _billCol(uid).doc(id).delete();
+  }
+
+  @override
   Future<void> saveSettings(AppSettings settings) async {
     final uid = _uid;
     await initializeUserWorkspaceIfNeeded(uid);
@@ -385,10 +426,12 @@ class FirestoreFinanceRepository implements FinanceRepository {
     final uid = _uid;
     final txSnap = await _txCol(uid).get();
     final budgetSnap = await _budgetCol(uid).get();
+    final billSnap = await _billCol(uid).get();
 
     final refs = <DocumentReference<Map<String, dynamic>>>[
       for (final doc in txSnap.docs) doc.reference,
       for (final doc in budgetSnap.docs) doc.reference,
+      for (final doc in billSnap.docs) doc.reference,
     ];
     await _commitDeletesInChunks(refs);
   }
@@ -396,10 +439,12 @@ class FirestoreFinanceRepository implements FinanceRepository {
   Future<void> deleteUserWorkspace(String uid) async {
     final txSnap = await _txCol(uid).get();
     final budgetSnap = await _budgetCol(uid).get();
+    final billSnap = await _billCol(uid).get();
 
     final refs = <DocumentReference<Map<String, dynamic>>>[
       for (final doc in txSnap.docs) doc.reference,
       for (final doc in budgetSnap.docs) doc.reference,
+      for (final doc in billSnap.docs) doc.reference,
       _settingsDoc(uid),
       _userDoc(uid),
     ];
@@ -486,6 +531,62 @@ class FirestoreFinanceRepository implements FinanceRepository {
           (data[FirestoreKeys.monthlyLimit] as num?)?.toDouble() ?? 0.0,
       alertThreshold:
           (data[FirestoreKeys.alertThreshold] as num?)?.toDouble() ?? 0.8,
+    );
+  }
+
+  Map<String, dynamic> _billToMap(String uid, RecurringBillModel bill) {
+    return {
+      FirestoreKeys.id: bill.id,
+      FirestoreKeys.uid: uid,
+      FirestoreKeys.title: bill.title,
+      FirestoreKeys.amount: bill.amount,
+      FirestoreKeys.kind: bill.kind.name,
+      FirestoreKeys.category: bill.category.name,
+      FirestoreKeys.paymentMethod: bill.paymentMethod.name,
+      FirestoreKeys.cycle: bill.cycle.name,
+      FirestoreKeys.nextDueDate: Timestamp.fromDate(bill.nextDueDate),
+      FirestoreKeys.reminderDaysBefore: bill.reminderDaysBefore,
+      FirestoreKeys.autoTrack: bill.autoTrack,
+      FirestoreKeys.remindersEnabled: bill.remindersEnabled,
+      FirestoreKeys.isActive: bill.isActive,
+      FirestoreKeys.lastPaidDate: bill.lastPaidDate != null
+          ? Timestamp.fromDate(bill.lastPaidDate!)
+          : null,
+      FirestoreKeys.note: bill.note,
+      FirestoreKeys.createdAt: FieldValue.serverTimestamp(),
+      FirestoreKeys.updatedAt: FieldValue.serverTimestamp(),
+    };
+  }
+
+  RecurringBillModel _billFromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
+    final data = doc.data() ?? const <String, dynamic>{};
+    final rawDue = data[FirestoreKeys.nextDueDate];
+    final nextDue = rawDue is Timestamp
+        ? rawDue.toDate()
+        : DateTime.tryParse(rawDue?.toString() ?? '') ?? DateTime.now();
+
+    final rawPaid = data[FirestoreKeys.lastPaidDate];
+    final lastPaid = rawPaid is Timestamp
+        ? rawPaid.toDate()
+        : (rawPaid != null ? DateTime.tryParse(rawPaid.toString()) : null);
+
+    return RecurringBillModel(
+      id: data[FirestoreKeys.id] as String? ?? doc.id,
+      title: data[FirestoreKeys.title] as String? ?? '',
+      amount: (data[FirestoreKeys.amount] as num?)?.toDouble() ?? 0.0,
+      kind: RecurringBillKind.fromName(data[FirestoreKeys.kind] as String?),
+      category: ExpenseCategory.fromName(data[FirestoreKeys.category] as String?),
+      paymentMethod:
+          PaymentMethod.fromName(data[FirestoreKeys.paymentMethod] as String?),
+      cycle: BillingCycle.fromName(data[FirestoreKeys.cycle] as String?),
+      nextDueDate: nextDue,
+      reminderDaysBefore:
+          (data[FirestoreKeys.reminderDaysBefore] as num?)?.toInt() ?? 3,
+      autoTrack: data[FirestoreKeys.autoTrack] as bool? ?? true,
+      remindersEnabled: data[FirestoreKeys.remindersEnabled] as bool? ?? true,
+      isActive: data[FirestoreKeys.isActive] as bool? ?? true,
+      lastPaidDate: lastPaid,
+      note: data[FirestoreKeys.note] as String? ?? '',
     );
   }
 }

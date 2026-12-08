@@ -19,19 +19,93 @@ class CashflowBarChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return _CashflowBarSeriesChart(
+      currencyCode: currencyCode,
+      emptyMessage: AppStrings.noTrendsData,
+      bars: points
+          .map(
+            (p) => _CashflowBarData(
+              label: AppFormatters.shortMonth(p.month),
+              sublabel: null,
+              income: p.income,
+              expense: p.expense,
+            ),
+          )
+          .toList(),
+    );
+  }
+}
+
+class WeeklyCashflowChart extends StatelessWidget {
+  const WeeklyCashflowChart({
+    super.key,
+    required this.points,
+    required this.currencyCode,
+  });
+
+  final List<WeeklyCashflowPoint> points;
+  final String currencyCode;
+
+  @override
+  Widget build(BuildContext context) {
+    return _CashflowBarSeriesChart(
+      currencyCode: currencyCode,
+      emptyMessage: AppStrings.noWeeklyTrendsData,
+      bars: points
+          .map(
+            (p) => _CashflowBarData(
+              label: p.label,
+              sublabel: p.rangeLabel,
+              income: p.income,
+              expense: p.expense,
+            ),
+          )
+          .toList(),
+    );
+  }
+}
+
+class _CashflowBarData {
+  const _CashflowBarData({
+    required this.label,
+    required this.sublabel,
+    required this.income,
+    required this.expense,
+  });
+
+  final String label;
+  final String? sublabel;
+  final double income;
+  final double expense;
+}
+
+class _CashflowBarSeriesChart extends StatelessWidget {
+  const _CashflowBarSeriesChart({
+    required this.bars,
+    required this.currencyCode,
+    required this.emptyMessage,
+  });
+
+  final List<_CashflowBarData> bars;
+  final String currencyCode;
+  final String emptyMessage;
+
+  @override
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final fColors = context.financialColors;
 
-    final maxVal = points.fold<double>(0.0, (prev, p) {
+    final maxVal = bars.fold<double>(0.0, (prev, p) {
       return math.max(prev, math.max(p.income, p.expense));
     });
 
-    if (points.isEmpty || maxVal <= 0) {
+    if (bars.isEmpty || maxVal <= 0) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 24),
         child: Center(
           child: Text(
-            AppStrings.noTrendsData,
+            emptyMessage,
+            textAlign: TextAlign.center,
             style: theme.textTheme.bodyMedium?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
@@ -59,46 +133,62 @@ class CashflowBarChart extends StatelessWidget {
         ),
         const SizedBox(height: 18),
         SizedBox(
-          height: 170,
+          height: 182,
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.end,
-            children: points.map((point) {
-              final incomeFactor = (point.income / maxVal).clamp(0.0, 1.0);
-              final expenseFactor = (point.expense / maxVal).clamp(0.0, 1.0);
+            children: bars.map((bar) {
+              final incomeFactor = (bar.income / maxVal).clamp(0.0, 1.0);
+              final expenseFactor = (bar.expense / maxVal).clamp(0.0, 1.0);
+              final tooltipText =
+                  '${bar.label}${bar.sublabel != null ? ' (${bar.sublabel})' : ''}\n'
+                  '${AppStrings.income}: ${AppFormatters.currency(bar.income, currencyCode: currencyCode)}\n'
+                  '${AppStrings.expense}: ${AppFormatters.currency(bar.expense, currencyCode: currencyCode)}';
 
               return Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    Expanded(
-                      child: Align(
-                        alignment: Alignment.bottomCenter,
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            _BarColumn(
-                              factor: incomeFactor,
-                              color: fColors.income,
-                            ),
-                            const SizedBox(width: 4),
-                            _BarColumn(
-                              factor: expenseFactor,
-                              color: fColors.expense,
-                            ),
-                          ],
+                child: Tooltip(
+                  message: tooltipText,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      Expanded(
+                        child: Align(
+                          alignment: Alignment.bottomCenter,
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              _BarColumn(
+                                factor: incomeFactor,
+                                color: fColors.income,
+                              ),
+                              const SizedBox(width: 4),
+                              _BarColumn(
+                                factor: expenseFactor,
+                                color: fColors.expense,
+                              ),
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      AppFormatters.shortMonth(point.month),
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                        fontWeight: FontWeight.w600,
+                      const SizedBox(height: 8),
+                      Text(
+                        bar.label,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                    ),
-                  ],
+                      if (bar.sublabel != null)
+                        Text(
+                          bar.sublabel!,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            fontSize: 10,
+                            color: theme.colorScheme.onSurfaceVariant
+                                .withValues(alpha: 0.8),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               );
             }).toList(),
@@ -120,7 +210,7 @@ class _BarColumn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final height = math.max(6.0, factor * 136.0);
+    final height = math.max(6.0, factor * 130.0);
     return AnimatedContainer(
       duration: const Duration(milliseconds: 350),
       curve: Curves.easeOutCubic,

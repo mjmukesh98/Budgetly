@@ -2,6 +2,7 @@ import 'dart:async';
 
 import '../models/app_settings.dart';
 import '../models/budget_model.dart';
+import '../models/recurring_bill_model.dart';
 import '../models/transaction_model.dart';
 import 'finance_repository.dart';
 import 'storage_service.dart';
@@ -13,10 +14,12 @@ class LocalFinanceRepository implements FinanceRepository {
 
   final _txController = StreamController<List<TransactionModel>>.broadcast();
   final _budgetController = StreamController<List<BudgetModel>>.broadcast();
+  final _billController = StreamController<List<RecurringBillModel>>.broadcast();
   final _settingsController = StreamController<AppSettings>.broadcast();
 
   List<TransactionModel> _transactions = [];
   List<BudgetModel> _budgets = [];
+  List<RecurringBillModel> _bills = [];
   AppSettings _settings = const AppSettings();
   bool _initialized = false;
 
@@ -24,6 +27,7 @@ class LocalFinanceRepository implements FinanceRepository {
     if (_initialized) return;
     _transactions = await _storage.loadTransactions();
     _budgets = await _storage.loadBudgets();
+    _bills = await _storage.loadRecurringBills();
     _settings = await _storage.loadSettings();
     _initialized = true;
   }
@@ -38,6 +42,12 @@ class LocalFinanceRepository implements FinanceRepository {
   Stream<List<BudgetModel>> watchBudgets() => _watchWithInitial(
         () => List.unmodifiable(_budgets),
         _budgetController.stream,
+      );
+
+  @override
+  Stream<List<RecurringBillModel>> watchRecurringBills() => _watchWithInitial(
+        () => List.unmodifiable(_bills),
+        _billController.stream,
       );
 
   @override
@@ -125,6 +135,30 @@ class LocalFinanceRepository implements FinanceRepository {
   }
 
   @override
+  Future<void> upsertRecurringBill(RecurringBillModel bill) async {
+    await _ensureInitialized();
+    final idx = _bills.indexWhere((b) => b.id == bill.id);
+    final copy = [..._bills];
+    if (idx >= 0) {
+      copy[idx] = bill;
+    } else {
+      copy.add(bill);
+    }
+    copy.sort((a, b) => a.nextDueDate.compareTo(b.nextDueDate));
+    _bills = copy;
+    _billController.add(List.unmodifiable(_bills));
+    await _storage.saveRecurringBills(_bills);
+  }
+
+  @override
+  Future<void> removeRecurringBill(String id) async {
+    await _ensureInitialized();
+    _bills = _bills.where((b) => b.id != id).toList();
+    _billController.add(List.unmodifiable(_bills));
+    await _storage.saveRecurringBills(_bills);
+  }
+
+  @override
   Future<void> saveSettings(AppSettings settings) async {
     await _ensureInitialized();
     _settings = settings;
@@ -137,13 +171,16 @@ class LocalFinanceRepository implements FinanceRepository {
     await _storage.clearAllData();
     _transactions = [];
     _budgets = [];
+    _bills = [];
     _txController.add(const []);
     _budgetController.add(const []);
+    _billController.add(const []);
   }
 
   void dispose() {
     _txController.close();
     _budgetController.close();
+    _billController.close();
     _settingsController.close();
   }
 }

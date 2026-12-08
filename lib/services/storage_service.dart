@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/app_settings.dart';
 import '../models/budget_model.dart';
+import '../models/recurring_bill_model.dart';
 import '../models/transaction_model.dart';
 
 class StorageService {
@@ -13,6 +14,7 @@ class StorageService {
 
   static const String _transactionsKey = 'ledgerflow_transactions_v1';
   static const String _budgetsKey = 'ledgerflow_budgets_v1';
+  static const String _recurringBillsKey = 'budgetly_recurring_bills_v1';
   static const String _settingsKey = 'ledgerflow_settings_v1';
 
   static Future<StorageService> create() async {
@@ -50,6 +52,23 @@ class StorageService {
     await _prefs.setString(_budgetsKey, encoded);
   }
 
+  Future<List<RecurringBillModel>> loadRecurringBills() async {
+    final raw = _prefs.getString(_recurringBillsKey);
+    if (raw == null) return [];
+
+    final decoded = jsonDecode(raw) as List<dynamic>;
+    return decoded
+        .map(
+          (item) => RecurringBillModel.fromJson(item as Map<String, dynamic>),
+        )
+        .toList();
+  }
+
+  Future<void> saveRecurringBills(List<RecurringBillModel> bills) async {
+    final encoded = jsonEncode(bills.map((b) => b.toJson()).toList());
+    await _prefs.setString(_recurringBillsKey, encoded);
+  }
+
   Future<AppSettings> loadSettings() async {
     final raw = _prefs.getString(_settingsKey);
     if (raw == null) return const AppSettings();
@@ -64,5 +83,6 @@ class StorageService {
   Future<void> clearAllData() async {
     await saveTransactions([]);
     await saveBudgets([]);
+    await saveRecurringBills([]);
   }
 }

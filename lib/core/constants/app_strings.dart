@@ -13,9 +13,11 @@ class AppStrings {
   static const String navOverview = 'Overview';
   static const String navActivity = 'Activity';
   static const String navBudgets = 'Budgets';
+  static const String navBills = 'Bills';
   static const String navAnalytics = 'Analytics';
   static const String titleTransactions = 'Transactions';
   static const String titleBudgets = 'Budgets';
+  static const String titleBills = 'Bills & Recurring';
   static const String titleAnalytics = 'Analytics';
   static const String titleSettings = 'Settings';
   static const String tooltipSettings = 'Settings';
@@ -215,14 +217,29 @@ class AppStrings {
   static const String totalIncome = 'Total Income';
   static const String totalExpenses = 'Total Expenses';
   static const String savingsRate = 'Savings Rate';
+  static const String savingsPercentageLabel = 'Savings Percentage';
   static const String expenseDistribution = 'Expense Distribution';
+  static const String weeklyAndMonthlyCharts = 'Weekly & Monthly Charts';
+  static const String weeklyLabel = 'Weekly';
+  static const String monthlyLabel = 'Monthly';
   static const String sixMonthCashflowTrend = '6-Month Cashflow Trend';
+  static const String weeklyExpenseBreakdown = 'Weekly Breakdown';
+  static const String monthlyExpenseComparison = 'Monthly Expense Comparison';
+  static const String expenseTrends = 'Expense Trends';
+  static const String increasingExpenses = 'Increasing';
+  static const String decreasingExpenses = 'Decreasing';
+  static const String stableSpending = 'Spending is steady';
+  static const String viewStatement = 'Statement';
+  static const String monthlyExpenseStatement = 'Monthly Expense Statement';
+  static const String categoryWiseReport = 'Category-Wise Report';
   static const String categoryRanking = 'Category Ranking';
   static const String totalSpent = 'Total Spent';
   static const String noExpensesRecorded =
       'No expenses recorded for this month yet.';
   static const String noTrendsData =
       'Add income or expenses to view 6-month trends.';
+  static const String noWeeklyTrendsData =
+      'Add income or expenses in this month to view weekly trends.';
   static const String signedInAccountFallback = 'Signed-in Account';
   static const String previousMonthTooltip = 'Previous month';
   static const String nextMonthTooltip = 'Next month';
@@ -308,6 +325,50 @@ class AppStrings {
   static const String exportFailedPrefix =
       'Could not complete export. Please try again.';
 
+  // Recurring Expenses & Bill Management
+  static const String recurringMonthlyTotal = 'Monthly Recurring Total';
+  static const String upcomingRemindersTitle = 'Payment Reminders';
+  static const String noBillsConfigured = 'No recurring bills or subscriptions yet';
+  static const String noBillsSubtitle =
+      'Track monthly rent, electricity, internet bills, and subscriptions with automatic reminders.';
+  static const String addRecurringBill = 'Add Bill / Recurring';
+  static const String editRecurringBill = 'Edit Bill / Recurring';
+  static const String billKindLabel = 'Type';
+  static const String billKindRent = 'Monthly Rent';
+  static const String billKindElectricity = 'Electricity Bill';
+  static const String billKindInternet = 'Internet Bill';
+  static const String billKindSubscription = 'Subscription';
+  static const String billKindRecurring = 'Recurring Expense';
+  static const String billingCycleLabel = 'Billing Cycle';
+  static const String cycleWeekly = 'Weekly';
+  static const String cycleMonthly = 'Monthly';
+  static const String cycleQuarterly = 'Quarterly';
+  static const String cycleYearly = 'Yearly';
+  static const String nextDueDateLabel = 'Next Due / Renewal Date';
+  static const String reminderDaysLabel = 'Remind Before Due Date';
+  static const String autoTrackToggleTitle = 'Auto-track recurring expenses';
+  static const String autoTrackToggleSubtitle =
+      'Automatically record an expense transaction on the due date.';
+  static const String remindersToggleTitle = 'Automatic payment reminders';
+  static const String remindersToggleSubtitle =
+      'Send device notifications and in-app alerts before due dates.';
+  static const String testAlert = 'Test Alert';
+  static const String testNotificationSent =
+      'Test reminder notification sent';
+  static const String markAsPaid = 'Mark Paid';
+  static const String billMarkedPaid = 'Bill marked as paid & expense recorded';
+  static const String billSaved = 'Recurring bill saved';
+  static const String billDeleted = 'Recurring bill removed';
+  static const String pauseBill = 'Pause';
+  static const String resumeBill = 'Resume';
+  static const String dueSoonFilter = 'Due Soon';
+  static const String rentAndBillsFilter = 'Rent & Bills';
+  static const String subscriptionsFilter = 'Subscriptions';
+  static const String quickAddPresets = 'Quick Add';
+  static const String errSaveBill = 'Could not save recurring bill';
+  static const String errDeleteBill = 'Could not remove recurring bill';
+  static const String errPayBill = 'Could not record bill payment';
+
   // Mutation Errors
   static const String errSyncFailed =
       'Unable to sync changes right now. Please try again.';
@@ -372,6 +433,7 @@ class FirestoreKeys {
   static const String usersCollection = 'users';
   static const String transactionsSubcollection = 'transactions';
   static const String budgetsSubcollection = 'budgets';
+  static const String recurringBillsSubcollection = 'recurring_bills';
   static const String settingsSubcollection = 'settings';
   static const String preferencesDoc = 'preferences';
 
@@ -404,6 +466,16 @@ class FirestoreKeys {
   // Budget Fields (users/{uid}/budgets/{budgetId})
   static const String monthlyLimit = 'monthlyLimit';
   static const String alertThreshold = 'alertThreshold';
+
+  // Recurring Bill Fields (users/{uid}/recurring_bills/{billId})
+  static const String kind = 'kind';
+  static const String cycle = 'cycle';
+  static const String nextDueDate = 'nextDueDate';
+  static const String reminderDaysBefore = 'reminderDaysBefore';
+  static const String autoTrack = 'autoTrack';
+  static const String remindersEnabled = 'remindersEnabled';
+  static const String isActive = 'isActive';
+  static const String lastPaidDate = 'lastPaidDate';
 
   // Settings Fields (users/{uid}/settings/preferences)
   static const String themeMode = 'themeMode';

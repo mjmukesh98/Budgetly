@@ -79,6 +79,18 @@ class ExpenseProvider extends ChangeNotifier {
   List<MonthlyCashflowPoint> get cashflowTrend =>
       _analytics.cashflowTrend(_transactions, _selectedMonth);
 
+  List<WeeklyCashflowPoint> get weeklyCashflow =>
+      _analytics.weeklyCashflowForMonth(_transactions, _selectedMonth);
+
+  MonthlyExpenseComparison get monthlyExpenseComparison =>
+      _analytics.compareWithPreviousMonth(_transactions, _selectedMonth);
+
+  List<CategoryTrend> get categoryTrends =>
+      _analytics.categoryTrendsForMonth(_transactions, _selectedMonth);
+
+  ExpenseTrendReport get expenseTrendReport =>
+      _analytics.expenseTrendReport(_transactions, _selectedMonth);
+
   double get averageDailyExpense =>
       _analytics.averageDailyExpense(_transactions, _selectedMonth);
 
